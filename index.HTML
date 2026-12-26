@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GUARDIAN NEWPOP - Controle Remoto</title>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script> 
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: linear-gradient(135deg, #1e3c72 0%, #2a5298 50%, #1e3c72 100%); min-height: 100vh; padding: 20px; display: flex; justify-content: center; align-items: flex-start; }
+        .container { background: rgba(255, 255, 255, 0.97); padding: 25px; border-radius: 15px; box-shadow: 0 8px 32px rgba(0,0,0,0.3); width: 100%; max-width: 420px; margin-top: 10px; }
+        .logo-header { text-align: center; margin-bottom: 20px; }
+        .logo-icon { font-size: 45px; display: block; margin-bottom: 5px; }
+        .logo-text { font-size: 22px; font-weight: bold; color: #1e3c72; letter-spacing: 1px; }
+        h2 { color: #1e3c72; margin-bottom: 15px; text-align: center; }
+        input { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 8px; font-size: 16px; }
+        button { width: 100%; padding: 16px; margin-top: 12px; border: none; border-radius: 10px; font-size: 18px; font-weight: bold; cursor: pointer; transition: all 0.3s; letter-spacing: 0.5px; }
+        .btn-primary { background-color: #007bff; color: white; }
+        .btn-primary:hover { background-color: #0056b3; }
+        .btn-action { background: linear-gradient(135deg, #28a745 0%, #20c997 100%); color: white; font-size: 20px; box-shadow: 0 4px 15px rgba(40, 167, 69, 0.3); }
+        .btn-action:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(40, 167, 69, 0.4); }
+        .btn-action:disabled { background: #6c757d; cursor: not-allowed; transform: none; }
+        .btn-action.confirmado { background: linear-gradient(135deg, #dc3545 0%, #c82333 100%); animation: pulse 1s infinite; box-shadow: 0 4px 15px rgba(220, 53, 69, 0.4); }
+        @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.7); } 70% { box-shadow: 0 0 0 12px rgba(220, 53, 69, 0); } 100% { box-shadow: 0 0 0 0 rgba(220, 53, 69, 0); } }
+        .btn-relatorio { background: linear-gradient(135deg, #17a2b8 0%, #138496 100%); color: white; font-size: 20px; box-shadow: 0 4px 15px rgba(23, 162, 184, 0.3); }
+        .btn-relatorio:hover { transform: translateY(-2px); }
+        .btn-relatorio:disabled { background: #6c757d; cursor: not-allowed; transform: none; }
+        .btn-logout { background-color: #dc3545; color: white; font-size: 16px; padding: 12px; }
+        .btn-logout:hover { background-color: #c82333; }
+        .status { margin-top: 15px; padding: 12px; border-radius: 8px; font-weight: bold; display: none; font-size: 14px; }
+        .status.sending { background-color: #fff3cd; color: #856404; display: block; }
+        .status.success { background-color: #d4edda; color: #155724; display: block; }
+        .hidden { display: none !important; }
+        .error-box { background-color: #f8d7da; color: #721c24; padding: 15px; border-radius: 8px; font-size: 14px; }
+        
+        .entradas-section, .modbus-section { margin-top: 15px; padding: 15px; background: #f8f9fa; border-radius: 12px; border: 2px solid #e9ecef; transition: all 0.4s; }
+        .modbus-section { background: linear-gradient(135deg, #e3f2fd 0%, #f3e5f5 100%); border: 2px solid #1e3c72; }
+        .modbus-section.offline { border-color: #dc3545; background: linear-gradient(135deg, #ffebee 0%, #fce4ec 100%); }
+        .entradas-section.offline { border-color: #dc3545; background: linear-gradient(135deg, #ffebee 0%, #fce4ec 100%); }
+        
+        .entradas-header, .modbus-header { text-align: center; margin-bottom: 12px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+        .entradas-header h3, .modbus-header h3 { color: #1e3c72; font-size: 16px; margin: 0; }
+        .badge-ao-vivo { background: #dc3545; color: white; padding: 3px 10px; border-radius: 12px; font-size: 11px; font-weight: bold; animation: blink 1.5s infinite; }
+        .badge-offline { background: #6c757d; color: white; padding: 3px 10px; border-radius: 12px; font-size: 11px; font-weight: bold; }
+        #modbus-badge.offline { background: #dc3545; animation: blink 0.5s infinite; }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+        
+        .entradas-grid, .modbus-lista { display: flex; flex-direction: column; gap: 6px; }
+        
+        .entrada-item, .modbus-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: white; border-radius: 8px; border: 1px solid #dee2e6; transition: all 0.3s; }
+        .entrada-item:hover, .modbus-item:hover { border-color: #1e3c72; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        .modbus-item.offline { opacity: 0.5; }
+        
+        .entrada-nome, .modbus-label { font-size: 12px; font-weight: 600; color: #333; flex: 1; cursor: pointer; padding: 4px 6px; border-radius: 4px; transition: all 0.2s; display: flex; align-items: center; gap: 6px; }
+        .entrada-nome:hover, .modbus-label:hover { background: #e3f2fd; color: #1976d2; }
+        .entrada-nome::after, .modbus-label::after { content: "✏️"; font-size: 10px; opacity: 0; transition: opacity 0.2s; }
+        .entrada-nome:hover::after, .modbus-label:hover::after { opacity: 1; }
+        .modbus-reg { font-size: 10px; color: #6c757d; margin-top: 2px; }
+        .modbus-info { flex: 1; }
+        
+        .entrada-bolinha { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(0,0,0,0.1); transition: all 0.3s; margin-left: 8px; }
+        .entrada-bolinha.desligada { background: #28a745; box-shadow: 0 0 8px rgba(40, 167, 69, 0.5); }
+        .entrada-bolinha.ligada { background: #dc3545; box-shadow: 0 0 8px rgba(220, 53, 69, 0.5); animation: pulse-vermelho 1s infinite; }
+        @keyframes pulse-vermelho { 0%, 100% { box-shadow: 0 0 8px rgba(220, 53, 69, 0.5); } 50% { box-shadow: 0 0 15px rgba(220, 53, 69, 0.8); } }
+        
+        .modbus-valor { font-size: 14px; font-weight: bold; color: #155724; font-family: 'Courier New', monospace; min-width: 50px; text-align: right; }
+        .modbus-valor.zero { color: #6c757d; }
+        .modbus-valor.offline { color: #dc3545; }
+        
+        .modbus-sync { font-size: 11px; color: #28a745; margin-top: 10px; font-weight: bold; text-align: center; }
+        .modbus-sync.atrasado { color: #dc3545; }
+        
+        .guardian-status { margin-top: 10px; padding: 8px; border-radius: 8px; font-size: 11px; font-weight: bold; text-align: center; background: #d4edda; color: #155724; }
+        .guardian-status.offline { background: #f8d7da; color: #721c24; animation: blink 1s infinite; }
+
+        .btn-reset-nomes { background-color: #6c757d; color: white; font-size: 12px; padding: 8px; margin-top: 8px; }
+        .btn-reset-nomes:hover { background-color: #545b62; }
+
+        /* ⭐⭐⭐ MODAL DE EDIÇÃO DE NOMES ⭐⭐⭐ */
+        .modal-edicao { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.6); z-index: 2000; justify-content: center; align-items: center; }
+        .modal-edicao.active { display: flex; }
+        .modal-edicao-content { background: white; padding: 25px; border-radius: 15px; box-shadow: 0 10px 40px rgba(0,0,0,0.4); max-width: 350px; width: 90%; border: 3px solid #1e3c72; }
+        .modal-edicao-content h3 { color: #1e3c72; margin-bottom: 15px; font-size: 18px; text-align: center; }
+        .modal-edicao-content label { font-size: 12px; color: #666; display: block; margin-bottom: 5px; }
+        .modal-edicao-content input { width: 100%; padding: 12px; border: 2px solid #1e3c72; border-radius: 8px; font-size: 16px; margin-bottom: 15px; }
+        .modal-edicao-buttons { display: flex; gap: 10px; }
+        .modal-edicao-buttons button { flex: 1; padding: 12px; font-size: 14px; margin-top: 0; }
+        .btn-salvar { background-color: #28a745; color: white; }
+        .btn-salvar:hover { background-color: #218838; }
+        .btn-cancelar { background-color: #6c757d; color: white; }
+        .btn-cancelar:hover { background-color: #545b62; }
+
+        .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.7); z-index: 1000; justify-content: center; align-items: center; }
+        .modal-overlay.active { display: flex; }
+        .modal-content { background: white; padding: 30px; border-radius: 15px; box-shadow: 0 10px 40px rgba(0,0,0,0.4); max-width: 350px; width: 90%; text-align: center; border: 3px solid #dc3545; }
+        .modal-content h3 { color: #dc3545; margin-top: 0; font-size: 22px; }
+        .modal-content p { color: #333; font-size: 16px; margin: 20px 0; font-weight: bold; }
+        .modal-buttons { display: flex; gap: 10px; margin-top: 25px; }
+        .modal-buttons button { flex: 1; padding: 12px; font-size: 16px; margin-top: 0; }
+        .btn-sim { background-color: #dc3545; color: white; }
+        .btn-sim:hover { background-color: #c82333; }
+        .btn-nao { background-color: #6c757d; color: white; }
+        .btn-nao:hover { background-color: #545b62; }
+        .aviso-seguranca { background-color: #e3f2fd; color: #1565c0; padding: 10px; border-radius: 8px; font-size: 12px; margin-top: 15px; border-left: 4px solid #1976d2; }
+        .ultimo-acionamento { text-align: center; color: #666; font-size: 13px; margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div id="screen-error" class="hidden"><h2>⚠️ Configuração Pendente</h2><div class="error-box"><p><strong>Problema detectado:</strong></p><p id="error-msg">URL do Firebase não configurada.</p></div></div>
+        <div id="screen-setup" class="hidden">
+            <div class="logo-header"><span class="logo-icon">🛡️</span><div class="logo-text">GUARDIAN NEWPOP</div></div>
+            <h2>🔐 Configurar Acesso</h2><p style="text-align:center; color:#666; margin-bottom:15px;">Crie uma senha para proteger seu painel.</p>
+            <input type="password" id="new-password" placeholder="Digite a nova senha"><input type="password" id="confirm-password" placeholder="Confirme a senha">
+            <button class="btn-primary" onclick="setupPassword()">Salvar Senha</button>
+        </div>
+        <div id="screen-login" class="hidden">
+            <div class="logo-header"><span class="logo-icon">🛡️</span><div class="logo-text">GUARDIAN NEWPOP</div></div>
+            <h2>🔐 Acesso Restrito</h2>
+            <input type="password" id="login-password" placeholder="Digite sua senha"><button class="btn-primary" onclick="checkLogin()">Entrar</button>
+            <p id="login-error" style="color: red; text-align:center; display: none; margin-top:10px;">Senha incorreta!</p>
+        </div>
+        <div id="screen-control" class="hidden">
+            <div class="logo-header"><span class="logo-icon">🛡️</span><div class="logo-text">GUARDIAN NEWPOP</div></div>
+            <button id="btn-acionar" class="btn-action" onclick="handleAcionamento()">⚡ LIGA MÉDIA TENSÃO</button>
+            <button id="btn-relatorio" class="btn-relatorio" onclick="triggerRelatorio()">📊 RELATÓRIO</button>
+            <div id="status-msg" class="status"></div><div id="status-relatorio" class="status"></div>
+            <p id="last-trigger" class="ultimo-acionamento"></p>
+
+            <!-- ⭐ INDICADOR DE STATUS DO GUARDIAN -->
+            <div class="guardian-status" id="guardian-status">⏳ Aguardando dados do Guardian...</div>
+
+            <!-- ⭐ SEÇÃO DE ENTRADAS (9 bolinhas) - SEQUÊNCIA CORRETA -->
+            <div class="entradas-section" id="entradas-section">
+                <div class="entradas-header"><h3>📡 Status das Entradas</h3><span class="badge-ao-vivo" id="entradas-badge">AO VIVO</span></div>
+                <div class="entradas-grid">
+                    <div class="entrada-item"><span class="entrada-nome" data-tipo="entrada" data-id="0" onclick="abrirEdicaoNome(this)">QTA 1</span><div class="entrada-bolinha desligada" id="bolinha-0"></div></div>
+                    <div class="entrada-item"><span class="entrada-nome" data-tipo="entrada" data-id="1" onclick="abrirEdicaoNome(this)">QTA 2</span><div class="entrada-bolinha desligada" id="bolinha-1"></div></div>
+                    <div class="entrada-item"><span class="entrada-nome" data-tipo="entrada" data-id="2" onclick="abrirEdicaoNome(this)">GERADOR 1</span><div class="entrada-bolinha desligada" id="bolinha-2"></div></div>
+                    <div class="entrada-item"><span class="entrada-nome" data-tipo="entrada" data-id="3" onclick="abrirEdicaoNome(this)">GERADOR 2</span><div class="entrada-bolinha desligada" id="bolinha-3"></div></div>
+                    <div class="entrada-item"><span class="entrada-nome" data-tipo="entrada" data-id="4" onclick="abrirEdicaoNome(this)">MÉDIA TENSÃO</span><div class="entrada-bolinha desligada" id="bolinha-4"></div></div>
+                    <div class="entrada-item"><span class="entrada-nome" data-tipo="entrada" data-id="5" onclick="abrirEdicaoNome(this)">NO BREACK 1</span><div class="entrada-bolinha desligada" id="bolinha-5"></div></div>
+                    <div class="entrada-item"><span class="entrada-nome" data-tipo="entrada" data-id="6" onclick="abrirEdicaoNome(this)">NO BREACK 2</span><div class="entrada-bolinha desligada" id="bolinha-6"></div></div>
+                    <div class="entrada-item"><span class="entrada-nome" data-tipo="entrada" data-id="7" onclick="abrirEdicaoNome(this)">TRAFO 1</span><div class="entrada-bolinha desligada" id="bolinha-7"></div></div>
+                    <div class="entrada-item"><span class="entrada-nome" data-tipo="entrada" data-id="8" onclick="abrirEdicaoNome(this)">TRAFO 2</span><div class="entrada-bolinha desligada" id="bolinha-8"></div></div>
+                </div>
+            </div>
+
+            <!-- ⭐⭐⭐ SEÇÃO MODBUS: Lista de registradores + status ONLINE/OFFLINE ⭐⭐⭐ -->
+            <div class="modbus-section" id="modbus-section">
+                <div class="modbus-header">
+                    <h3>⚡ Tensões SEPAM</h3>
+                    <span class="badge-ao-vivo" id="modbus-badge">AO VIVO</span>
+                </div>
+                <div class="modbus-lista">
+                    <div class="modbus-item" id="item-u21">
+                        <div class="modbus-info">
+                            <div class="modbus-label" data-tipo="modbus" data-id="u21" onclick="abrirEdicaoNome(this)">U21</div>
+                            <div class="modbus-reg">Reg. 3001</div>
+                        </div>
+                        <div class="modbus-valor zero" id="val-u21">---</div>
+                    </div>
+                    <div class="modbus-item" id="item-u32">
+                        <div class="modbus-info">
+                            <div class="modbus-label" data-tipo="modbus" data-id="u32" onclick="abrirEdicaoNome(this)">U32</div>
+                            <div class="modbus-reg">Reg. 3002</div>
+                        </div>
+                        <div class="modbus-valor zero" id="val-u32">---</div>
+                    </div>
+                    <div class="modbus-item" id="item-u13">
+                        <div class="modbus-info">
+                            <div class="modbus-label" data-tipo="modbus" data-id="u13" onclick="abrirEdicaoNome(this)">U13</div>
+                            <div class="modbus-reg">Reg. 3003</div>
+                        </div>
+                        <div class="modbus-valor zero" id="val-u13">---</div>
+                    </div>
+                </div>
+                <div class="modbus-sync" id="modbus-sync">⏳ Aguardando dados...</div>
+            </div>
+
+            <!-- ⭐ BOTÃO PARA RESETAR NOMES PARA O PADRÃO -->
+            <button class="btn-reset-nomes" onclick="resetarNomes()">🔄 Resetar nomes para o padrão</button>
+
+            <div class="aviso-seguranca">🔒 <strong>Segurança:</strong> O acionamento da média tensão exige confirmação em duas etapas. 💡 <strong>Dica:</strong> Clique nos nomes para editá-los.</div>
+            <button class="btn-logout" onclick="logout()">Sair</button>
+        </div>
+    </div>
+
+    <!-- ⭐⭐⭐ MODAL DE EDIÇÃO DE NOME ⭐⭐⭐ -->
+    <div id="modal-edicao" class="modal-edicao">
+        <div class="modal-edicao-content">
+            <h3>✏️ Editar Nome</h3>
+            <label for="input-nome">Novo nome:</label>
+            <input type="text" id="input-nome" placeholder="Digite o novo nome" maxlength="20">
+            <div class="modal-edicao-buttons">
+                <button class="btn-cancelar" onclick="fecharEdicaoNome()">Cancelar</button>
+                <button class="btn-salvar" onclick="salvarNome()">Salvar</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-confirmacao" class="modal-overlay">
+        <div class="modal-content">
+            <h3>⚠️ ATENÇÃO</h3><p>REALMENTE QUER ACIONAR A MÉDIA TENSÃO REMOTAMENTE?</p>
+            <div class="modal-buttons"><button class="btn-nao" onclick="cancelarAcionamento()">NÃO</button><button class="btn-sim" onclick="confirmarAcionamento()">SIM</button></div>
+        </div>
+    </div>
+    <script>
+        const databaseURL = "https://newpop-monitor-default-rtdb.firebaseio.com/";
+        const projectId = "newpop-monitor";
+        const firebaseConfig = { databaseURL: databaseURL, projectId: projectId };
+        let database = null, acionamentoConfirmado = false, comandoEnviadoNestaSessao = false;
+        
+        // ⭐⭐⭐ VARIÁVEIS DE CONTROLE DE TEMPO REAL ⭐⭐⭐
+        let ultimaAtualizacao = 0;
+        let guardianOnline = false;
+        const TIMEOUT_GUARDIAN = 10000;
+        let timerVerificacao = null;
+
+        // ⭐⭐⭐ SISTEMA DE NOMES CUSTOMIZÁVEIS ⭐⭐⭐
+        const NOMES_PADRAO_ENTRADAS = {
+            0: "QTA 1", 1: "QTA 2", 2: "GERADOR 1", 3: "GERADOR 2",
+            4: "MÉDIA TENSÃO", 5: "NO BREACK 1", 6: "NO BREACK 2",
+            7: "TRAFO 1", 8: "TRAFO 2"
+        };
+        const NOMES_PADRAO_MODBUS = {
+            'u21': "U21", 'u32': "U32", 'u13': "U13"
+        };
+        let nomesEntradas = {};
+        let nomesModbus = {};
+        let elementoEditando = null;
+
+        // ⭐⭐⭐ CARREGA NOMES SALVOS ⭐⭐⭐
+        function carregarNomesSalvos() {
+            const salvosEntradas = localStorage.getItem('guardian_nomes_entradas');
+            const salvosModbus = localStorage.getItem('guardian_nomes_modbus');
+            
+            nomesEntradas = salvosEntradas ? JSON.parse(salvosEntradas) : { ...NOMES_PADRAO_ENTRADAS };
+            nomesModbus = salvosModbus ? JSON.parse(salvosModbus) : { ...NOMES_PADRAO_MODBUS };
+            
+            // Garante que todos os IDs existam (caso adicione mais no futuro)
+            for (let i = 0; i < 9; i++) {
+                if (!(i in nomesEntradas)) nomesEntradas[i] = NOMES_PADRAO_ENTRADAS[i];
+            }
+            ['u21', 'u32', 'u13'].forEach(k => {
+                if (!(k in nomesModbus)) nomesModbus[k] = NOMES_PADRAO_MODBUS[k];
+            });
+            
+            aplicarNomesNaTela();
+        }
+
+        // ⭐⭐⭐ APLICA NOMES NA TELA ⭐⭐⭐
+        function aplicarNomesNaTela() {
+            // Entradas
+            for (let i = 0; i < 9; i++) {
+                const el = document.querySelector(`.entrada-nome[data-id="${i}"]`);
+                if (el) el.textContent = nomesEntradas[i];
+            }
+            // Modbus
+            ['u21', 'u32', 'u13'].forEach(k => {
+                const el = document.querySelector(`.modbus-label[data-id="${k}"]`);
+                if (el) el.textContent = nomesModbus[k];
+            });
+        }
+
+        // ⭐⭐⭐ ABRIR MODAL DE EDIÇÃO ⭐⭐⭐
+        function abrirEdicaoNome(elemento) {
+            elementoEditando = elemento;
+            const tipo = elemento.getAttribute('data-tipo');
+            const id = elemento.getAttribute('data-id');
+            const nomeAtual = tipo === 'entrada' ? nomesEntradas[id] : nomesModbus[id];
+            
+            document.getElementById('input-nome').value = nomeAtual;
+            document.getElementById('modal-edicao').classList.add('active');
+            
+            // Foca no input e seleciona o texto
+            setTimeout(() => {
+                const input = document.getElementById('input-nome');
+                input.focus();
+                input.select();
+            }, 100);
+        }
+
+        // ⭐⭐⭐ FECHAR MODAL ⭐⭐⭐
+        function fecharEdicaoNome() {
+            document.getElementById('modal-edicao').classList.remove('active');
+            elementoEditando = null;
+        }
+
+        // ⭐⭐⭐ SALVAR NOVO NOME ⭐⭐⭐
+        function salvarNome() {
+            if (!elementoEditando) return;
+            
+            const novoNome = document.getElementById('input-nome').value.trim();
+            if (!novoNome) {
+                alert('O nome não pode ficar vazio!');
+                return;
+            }
+            
+            const tipo = elementoEditando.getAttribute('data-tipo');
+            const id = elementoEditando.getAttribute('data-id');
+            
+            if (tipo === 'entrada') {
+                nomesEntradas[id] = novoNome;
+                localStorage.setItem('guardian_nomes_entradas', JSON.stringify(nomesEntradas));
+            } else {
+                nomesModbus[id] = novoNome;
+                localStorage.setItem('guardian_nomes_modbus', JSON.stringify(nomesModbus));
+            }
+            
+            elementoEditando.textContent = novoNome;
+            fecharEdicaoNome();
+        }
+
+        // ⭐⭐⭐ RESETAR NOMES PARA PADRÃO ⭐⭐⭐
+        function resetarNomes() {
+            if (confirm('Tem certeza que deseja resetar todos os nomes para o padrão original?')) {
+                nomesEntradas = { ...NOMES_PADRAO_ENTRADAS };
+                nomesModbus = { ...NOMES_PADRAO_MODBUS };
+                localStorage.removeItem('guardian_nomes_entradas');
+                localStorage.removeItem('guardian_nomes_modbus');
+                aplicarNomesNaTela();
+            }
+        }
+
+        // ⭐⭐⭐ ENTER PARA SALVAR ⭐⭐⭐
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && document.getElementById('modal-edicao').classList.contains('active')) {
+                salvarNome();
+            }
+            if (e.key === 'Escape' && document.getElementById('modal-edicao').classList.contains('active')) {
+                fecharEdicaoNome();
+            }
+        });
+
+        function initApp() {
+            if (!databaseURL || databaseURL.includes("COLE_SUA_URL")) { document.getElementById('error-msg').innerText = "A URL do Firebase não foi preenchida."; showScreen('screen-error'); return; }
+            try { firebase.initializeApp(firebaseConfig); database = firebase.database(); } 
+            catch (err) { document.getElementById('error-msg').innerText = "Erro ao conectar no Firebase: " + err.message; showScreen('screen-error'); return; }
+            const savedPassword = localStorage.getItem("newpop_app_password");
+            if (!savedPassword) showScreen('screen-setup'); else showScreen('screen-login');
+            
+            // ⭐ Carrega nomes salvos antes de tudo
+            carregarNomesSalvos();
+            
+            database.ref('sistema/entradas').on('value', (snapshot) => { 
+                const dados = snapshot.val(); 
+                if (dados) { 
+                    atualizarBolinhas(dados); 
+                    atualizarValoresModbus(dados); 
+                    registrarAtualizacao();
+                } 
+            });
+            database.ref('sistema/saida').on('value', (snapshot) => { const data = snapshot.val(); if (data) updateStatusUI(data.status, data.horario); });
+            database.ref('sistema/relatorio').on('value', (snapshot) => { const data = snapshot.val(); if (data) updateRelatorioUI(data.status, data.horario); });
+            
+            timerVerificacao = setInterval(verificarConexaoGuardian, 1000);
+        }
+
+        function registrarAtualizacao() {
+            ultimaAtualizacao = Date.now();
+            if (!guardianOnline) {
+                guardianOnline = true;
+                atualizarStatusGuardian();
+            }
+        }
+
+        function verificarConexaoGuardian() {
+            const agora = Date.now();
+            const tempoSemAtualizacao = agora - ultimaAtualizacao;
+            
+            if (guardianOnline && tempoSemAtualizacao > TIMEOUT_GUARDIAN) {
+                guardianOnline = false;
+                atualizarStatusGuardian();
+                forcarBolinhasVerdes();
+                forcarModbusOffline();
+            }
+        }
+
+        function atualizarStatusGuardian() {
+            const statusEl = document.getElementById('guardian-status');
+            const entradasSection = document.getElementById('entradas-section');
+            const entradasBadge = document.getElementById('entradas-badge');
+            
+            if (guardianOnline) {
+                statusEl.textContent = '🟢 Guardian ONLINE - Dados em tempo real';
+                statusEl.classList.remove('offline');
+                entradasSection.classList.remove('offline');
+                entradasBadge.textContent = 'AO VIVO';
+                entradasBadge.className = 'badge-ao-vivo';
+            } else {
+                statusEl.textContent = '🔴 Guardian OFFLINE - Sem atualizações há 10+ segundos';
+                statusEl.classList.add('offline');
+                entradasSection.classList.add('offline');
+                entradasBadge.textContent = 'OFFLINE';
+                entradasBadge.className = 'badge-offline';
+            }
+        }
+
+        function forcarBolinhasVerdes() {
+            for (let i = 0; i < 9; i++) {
+                const bolinha = document.getElementById('bolinha-' + i);
+                if (bolinha && bolinha.classList.contains('ligada')) {
+                    bolinha.classList.remove('ligada');
+                    bolinha.classList.add('desligada');
+                }
+            }
+        }
+
+        function forcarModbusOffline() {
+            const section = document.getElementById('modbus-section');
+            const badge   = document.getElementById('modbus-badge');
+            const syncEl  = document.getElementById('modbus-sync');
+            const campos  = [
+                { idValor: 'val-u21', idItem: 'item-u21' },
+                { idValor: 'val-u32', idItem: 'item-u32' },
+                { idValor: 'val-u13', idItem: 'item-u13' }
+            ];
+            
+            section.classList.add('offline');
+            badge.classList.add('offline');
+            badge.textContent = 'OFFLINE';
+            syncEl.textContent = '🔴 MODBUS OFFLINE - Guardian desconectado';
+            syncEl.classList.add('atrasado');
+            
+            campos.forEach(c => {
+                document.getElementById(c.idItem).classList.add('offline');
+                document.getElementById(c.idValor).classList.add('offline');
+            });
+        }
+
+        function atualizarBolinhas(dados) {
+            for (let i = 0; i < 9; i++) {
+                const bolinha = document.getElementById('bolinha-' + i);
+                if (bolinha) {
+                    const estado = dados['e' + i];
+                    bolinha.className = (estado === 1 || estado === "1" || estado === true) ? 'entrada-bolinha ligada' : 'entrada-bolinha desligada';
+                }
+            }
+        }
+
+        function atualizarValoresModbus(dados) {
+            const campos = [
+                { chave: 'u21', idValor: 'val-u21', idItem: 'item-u21' },
+                { chave: 'u32', idValor: 'val-u32', idItem: 'item-u32' },
+                { chave: 'u13', idValor: 'val-u13', idItem: 'item-u13' }
+            ];
+            
+            const modbusStatus = dados['modbus'];
+            const section = document.getElementById('modbus-section');
+            const badge   = document.getElementById('modbus-badge');
+            const syncEl  = document.getElementById('modbus-sync');
+
+            campos.forEach(c => {
+                const elValor = document.getElementById(c.idValor);
+                const elItem  = document.getElementById(c.idItem);
+                const v = dados[c.chave];
+                
+                if (v === undefined || v === null) {
+                    elValor.textContent = '---';
+                    elValor.classList.add('zero');
+                    elItem.classList.remove('offline');
+                } else {
+                    elValor.textContent = v;
+                    if (v > 0) { 
+                        elValor.classList.remove('zero', 'offline'); 
+                        elItem.classList.remove('offline');
+                    } else { 
+                        elValor.classList.add('zero'); 
+                        elItem.classList.remove('offline');
+                    }
+                }
+            });
+
+            if (modbusStatus === 1) {
+                section.classList.remove('offline');
+                badge.classList.remove('offline');
+                badge.textContent = 'AO VIVO';
+                syncEl.textContent = '🟢 MODBUS ONLINE';
+                syncEl.classList.remove('atrasado');
+            } else {
+                section.classList.add('offline');
+                badge.classList.add('offline');
+                badge.textContent = 'OFFLINE';
+                syncEl.textContent = '🔴 MODBUS OFFLINE - Sem comunicação com SEPAM';
+                syncEl.classList.add('atrasado');
+                campos.forEach(c => {
+                    document.getElementById(c.idItem).classList.add('offline');
+                    document.getElementById(c.idValor).classList.add('offline');
+                });
+            }
+        }
+
+        function showScreen(screenId) {
+            document.getElementById('screen-error').classList.add('hidden');
+            document.getElementById('screen-setup').classList.add('hidden');
+            document.getElementById('screen-login').classList.add('hidden');
+            document.getElementById('screen-control').classList.add('hidden');
+            document.getElementById(screenId).classList.remove('hidden');
+        }
+
+        function setupPassword() {
+            const pass1 = document.getElementById('new-password').value, pass2 = document.getElementById('confirm-password').value;
+            if (pass1 && pass1 === pass2) { localStorage.setItem("newpop_app_password", pass1); alert("Senha configurada com sucesso!"); showScreen('screen-login'); } 
+            else alert("As senhas não coincidem ou estão vazias.");
+        }
+
+        function checkLogin() {
+            const inputPass = document.getElementById('login-password').value, savedPass = localStorage.getItem("newpop_app_password");
+            if (inputPass === savedPass) { document.getElementById('login-password').value = ""; document.getElementById('login-error').style.display = "none"; showScreen('screen-control'); } 
+            else document.getElementById('login-error').style.display = "block";
+        }
+
+        function logout() { showScreen('screen-login'); resetarBotaoAcionamento(); comandoEnviadoNestaSessao = false; }
+
+        function handleAcionamento() {
+            const btn = document.getElementById('btn-acionar');
+            if (btn.disabled) return;
+            if (acionamentoConfirmado) enviarComandoAcionamento(); else mostrarModalConfirmacao();
+        }
+
+        function mostrarModalConfirmacao() { document.getElementById('modal-confirmacao').classList.add('active'); }
+
+        function cancelarAcionamento() {
+            document.getElementById('modal-confirmacao').classList.remove('active');
+            acionamentoConfirmado = false; comandoEnviadoNestaSessao = false;
+            if (database) database.ref('sistema/saida/status').set('aguardando');
+            resetarBotaoAcionamento();
+            const statusDiv = document.getElementById('status-msg'); statusDiv.className = "status"; statusDiv.style.display = "none";
+        }
+
+        function confirmarAcionamento() {
+            document.getElementById('modal-confirmacao').classList.remove('active');
+            acionamentoConfirmado = true;
+            const btn = document.getElementById('btn-acionar'); btn.textContent = "⚠️ CONFIRMAR ACIONAMENTO"; btn.classList.add('confirmado');
+            const statusDiv = document.getElementById('status-msg'); statusDiv.className = "status sending"; statusDiv.innerText = "⚠️ Botão armado! Clique novamente para efetivar.";
+        }
+
+        function enviarComandoAcionamento() {
+            if (!database) return;
+            const btn = document.getElementById('btn-acionar'), statusDiv = document.getElementById('status-msg');
+            btn.disabled = true; btn.classList.remove('confirmado'); btn.textContent = "ENVIANDO...";
+            statusDiv.className = "status sending"; statusDiv.innerText = "📡 Enviando comando para o Dispositivo...";
+            acionamentoConfirmado = false; comandoEnviadoNestaSessao = true;
+            const now = new Date().toLocaleTimeString('pt-BR');
+            database.ref('sistema/saida').set({ comando: "acionar", horario_envio: now, status: "processando" });
+        }
+
+        function resetarBotaoAcionamento() {
+            const btn = document.getElementById('btn-acionar'); btn.disabled = false; btn.classList.remove('confirmado'); btn.textContent = "⚡ LIGA MÉDIA TENSÃO"; acionamentoConfirmado = false;
+        }
+
+        function triggerRelatorio() {
+            if (!database) return;
+            const btn = document.getElementById('btn-relatorio'), statusDiv = document.getElementById('status-relatorio');
+            btn.disabled = true; statusDiv.className = "status sending"; statusDiv.innerText = "📊 Gerando relatório...";
+            const now = new Date().toLocaleTimeString('pt-BR');
+            database.ref('sistema/relatorio').set({ comando: "relatorio", horario_envio: now, status: "processando" });
+        }
+
+        function updateStatusUI(status, horario) {
+            const btn = document.getElementById('btn-acionar'), statusDiv = document.getElementById('status-msg'), lastTriggerP = document.getElementById('last-trigger');
+            if (!comandoEnviadoNestaSessao) return;
+            if (status === "processando") { statusDiv.className = "status sending"; statusDiv.innerText = "⏳ Dispositivo recebeu! Acionando saída..."; } 
+            else if (status === "concluido") {
+                resetarBotaoAcionamento(); statusDiv.className = "status success"; statusDiv.innerText = "✅ Acionamento concluído com sucesso!";
+                const horaFormatada = horario ? horario : "agora";
+                lastTriggerP.innerText = "Último acionamento às: " + horaFormatada;
+                comandoEnviadoNestaSessao = false;
+            }
+        }
+
+        function updateRelatorioUI(status, horario) {
+            const btn = document.getElementById('btn-relatorio'), statusDiv = document.getElementById('status-relatorio');
+            if (status === "processando") { statusDiv.className = "status sending"; statusDiv.innerText = "⏳ Relatório em geração..."; } 
+            else if (status === "concluido") {
+                btn.disabled = false; statusDiv.className = "status success";
+                const horaFormatada = horario ? horario : "agora";
+                statusDiv.innerText = "✅ Relatório enviado ao Telegram às " + horaFormatada;
+            }
+        }
+        window.onload = initApp;
+    </script>
+</body>
+</html>
